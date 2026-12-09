@@ -95,6 +95,7 @@ export class TicketingStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(15),
       memorySize: 128,
       environment: {
+        TABLE_NAME: ordersTable.tableName, // Q4
         REGION: "eu-west-1",
       },
     });
@@ -121,6 +122,18 @@ export class TicketingStack extends cdk.Stack {
       })
     );
 
+    // Q4 - only order messages (they have an orderId) go to OrdersQ
+    ticketingTopic.addSubscription(
+      new subs.SqsSubscription(ordersQueue, {
+        filterPolicyWithMessageBody: {
+          orderId: sns.FilterOrPolicy.filter(
+            sns.SubscriptionFilter.existsFilter()
+          ),
+        },
+        rawMessageDelivery: true,
+      })
+    );
+
     // Event sources
 
     // Q3 - lambdaB processes the failed messages
@@ -131,9 +144,19 @@ export class TicketingStack extends cdk.Stack {
       })
     );
 
+    // Q4 - lambdaC processes orders in batches, with limited concurrency
+    lambdaC.addEventSource(
+      new events.SqsEventSource(ordersQueue, {
+        batchSize: 10,
+        maxBatchingWindow: cdk.Duration.seconds(10),
+        maxConcurrency: 2,
+      })
+    );
+
     // Permissions
 
     eventsTable.grantReadWriteData(lambdaA);
+    ordersTable.grantReadWriteData(lambdaC); // Q4
 
     // Output
 
