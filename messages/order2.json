@@ -1,0 +1,8 @@
+{
+  "orderId": 101,
+  "customerName": "Mary Smith",
+  "detail": {
+    "eventId": "E1",
+    "quantity": 4
+  }
+}

@@ -30,6 +30,7 @@ export class TicketingStack extends cdk.Stack {
       partitionKey: { name: "orderId", type: dynamodb.AttributeType.NUMBER },
       removalPolicy: cdk.RemovalPolicy.DESTROY,
       tableName: "Orders",
+      stream: dynamodb.StreamViewType.NEW_IMAGE, // Q5
     });
 
     new custom.AwsCustomResource(this, "eventsddbInitData", {
@@ -106,6 +107,7 @@ export class TicketingStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(15),
       memorySize: 128,
       environment: {
+        TABLE_NAME: eventsTable.tableName, // Q5
         REGION: "eu-west-1",
       },
     });
@@ -153,10 +155,20 @@ export class TicketingStack extends cdk.Stack {
       })
     );
 
+    // Q5 - lambdaD is triggered by the Orders table stream
+    lambdaD.addEventSource(
+      new events.DynamoEventSource(ordersTable, {
+        startingPosition: lambda.StartingPosition.LATEST,
+        batchSize: 5,
+        retryAttempts: 2,
+      })
+    );
+
     // Permissions
 
     eventsTable.grantReadWriteData(lambdaA);
     ordersTable.grantReadWriteData(lambdaC); // Q4
+    eventsTable.grantReadWriteData(lambdaD); // Q5
 
     // Output
 
