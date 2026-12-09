@@ -58,6 +58,11 @@ export class TicketingStack extends cdk.Stack {
       receiveMessageWaitTime: cdk.Duration.seconds(10),
     });
 
+    // Q3 - queue for failed add-event messages
+    const failedEventsQueue = new sqs.Queue(this, "FailedEventsQ", {
+      receiveMessageWaitTime: cdk.Duration.seconds(10),
+    });
+
     // Lambda functions
 
     const lambdaA = new lambdanode.NodejsFunction(this, "lambdaA", {
@@ -66,6 +71,7 @@ export class TicketingStack extends cdk.Stack {
       timeout: cdk.Duration.seconds(15),
       memorySize: 128,
       retryAttempts: 0,
+      onFailure: new destinations.SqsDestination(failedEventsQueue), // Q3
       environment: {
         TABLE_NAME: eventsTable.tableName,
         REGION: "eu-west-1",
@@ -105,13 +111,23 @@ export class TicketingStack extends cdk.Stack {
 
     // Subscriptions
 
-      ticketingTopic.addSubscription(
+    ticketingTopic.addSubscription(
       new subs.LambdaSubscription(lambdaA, {
         filterPolicy: {
           event_type: sns.SubscriptionFilter.stringFilter({
             allowlist: ["Concert", "Comedy", "Sport"],
           }),
         },
+      })
+    );
+
+    // Event sources
+
+    // Q3 - lambdaB processes the failed messages
+    lambdaB.addEventSource(
+      new events.SqsEventSource(failedEventsQueue, {
+        batchSize: 5,
+        maxBatchingWindow: cdk.Duration.seconds(5),
       })
     );
 
